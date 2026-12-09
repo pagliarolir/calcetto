@@ -135,16 +135,18 @@ type Fold = 'tutti' | 'spese' | 'storico' | 'visibilita';
         </div>
 
         <div class="folds">
-          @if (d.boss) {
+          @if (d.boss || d.see_all) {
           <details class="panel fold cfold" [open]="folds().has('tutti')" (toggle)="toggled('tutti', $event)">
-              <summary><h3>Tutti i conti</h3><app-info-tip label="Cosa vedi qui" [lines]="['I debiti di tutto il gruppo, già semplificati.', 'Puoi segnare un pagamento per conto di qualcuno: vale subito.']" /><app-icon name="chevron" [size]="18" class="chev" /></summary>
+              <summary><h3>Tutti i conti</h3><app-info-tip label="Cosa vedi qui" [lines]="d.boss ? ['I debiti di tutto il gruppo, già semplificati.', 'Puoi segnare un pagamento per conto di qualcuno: vale subito.'] : ['I debiti di tutto il gruppo, già semplificati.']" /><app-icon name="chevron" [size]="18" class="chev" /></summary>
               @if (d.transfers.length) {
                 <ul class="list">
                   @for (t of d.transfers; track t.from_id + t.to_id) {
                     <li class="list-item tight">
                       <span class="grow">{{ session.name(t.from_id) }} <app-icon name="back" [size]="14" class="to" /> {{ session.name(t.to_id) }}</span>
                       <b class="num">{{ eur(t.amount_cents) }}</b>
-                      <button type="button" class="btn small ghost" (click)="openOnBehalf(t)">Segna pagato</button>
+                      @if (d.boss) {
+                        <button type="button" class="btn small ghost" (click)="openOnBehalf(t)">Segna pagato</button>
+                      }
                     </li>
                   }
                 </ul>

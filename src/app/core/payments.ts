@@ -19,6 +19,8 @@ export interface PayExpense {
 export interface PayMethods { user_id: string; paypal: string | null; iban: string | null; holder: string | null }
 export interface PayOverview {
   me: string; boss: boolean; balance_cents: number;
+  /** vede i conti di tutto il gruppo, solo in lettura (Leader e Bobbo, migrazione 74); assente prima della migrazione */
+  see_all?: boolean;
   transfers: PayTransfer[]; pending: PaySettlement[]; history: PaySettlement[]; history_cleared_at?: string | null; expenses_cleared_at?: string | null; expenses: PayExpense[]; methods: PayMethods[];
   settings: { public: boolean; preview_users: string[] } | null;
 }
