@@ -57,7 +57,7 @@ interface VotesSeen {
             <!-- ================================================================ VOTA -->
             @case ('vota') {
               <section class="stack" aria-label="Vota">
-                <p class="small muted">Trascina il cursore di lato per dare il voto: chi non tocchi prende <strong>6</strong>. Scorrendo la pagina i voti non cambiano. La stella sceglie il migliore in campo di ogni squadra. I voti restano segreti e, una volta confermati, non si cambiano più.</p>
+                <p class="small muted">Tocca la barra o trascina il cursore per dare il voto: chi non tocchi prende <strong>6</strong>. Scorrendo la pagina i voti non cambiano. La stella sceglie il migliore in campo di ogni squadra. I voti restano segreti e, una volta confermati, non si cambiano più.</p>
                 <button class="mvp-card" (click)="openMvp()" [attr.aria-label]="mvpPick() ? 'Migliore in campo: ' + session.name(mvpPick()!) + '. Tocca per cambiare' : 'Scegli il migliore in campo'">
                   <span class="mvp-star" aria-hidden="true">★</span>
                   @if (mvpPick(); as id) {

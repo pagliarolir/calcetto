@@ -2,8 +2,8 @@ import { ChangeDetectionStrategy, Component, computed, ElementRef, inject, input
 
 /**
  * Cursore del voto (da 1 a 10 a mezzo punto) pensato per il telefono:
- * - con il dito il voto cambia solo trascinando DI LATO: un tocco, o un movimento verticale
- *   (scorrere la pagina), non lo cambia mai;
+ * - con il dito il voto cambia con un tocco sulla barra o trascinando DI LATO; un movimento
+ *   verticale (scorrere la pagina) non lo cambia mai;
  * - con il mouse basta un clic; da tastiera le frecce (mezzo punto), Pagina su/giù (un punto), Inizio/Fine.
  * La barra sfuma dal rosso al verde passando per il giallo.
  */
@@ -20,7 +20,7 @@ import { ChangeDetectionStrategy, Component, computed, ElementRef, inject, input
     '[attr.aria-valuetext]': 'text()',
     '(pointerdown)': 'down($event)',
     '(pointermove)': 'move($event)',
-    '(pointerup)': 'end()',
+    '(pointerup)': 'up($event)',
     '(pointercancel)': 'end()',
     '(keydown)': 'key($event)',
   },
@@ -91,6 +91,16 @@ export class VoteSlider {
     }
   }
 
+  /** dito alzato senza essersi mosso: è un tocco, il voto va dove si è toccato */
+  protected up(e: PointerEvent): void {
+    if (!this.dragging && this.start && e.pointerId === this.start.id
+        && Math.abs(e.clientX - this.start.x) <= 8 && Math.abs(e.clientY - this.start.y) <= 8) {
+      this.setFromX(this.start.x);
+    }
+    this.end();
+  }
+
+  /** anche pointercancel: il browser ha preso il gesto per scorrere la pagina, il voto non si tocca */
   protected end(): void {
     this.start = null;
     this.dragging = false;
