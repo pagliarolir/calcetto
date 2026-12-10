@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, ElementRef, inject, signal, viewChild } from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, Component, ElementRef, inject, Injector, signal, viewChild } from '@angular/core';
+import { EASE, loadMotion, motionOk } from '../core/motion';
 import { SharedReads } from '../core/shared-reads';
 import { Icon } from '../ui/icon';
 import { FantaLeader, FlPoints, fmtPts, ruleSummary } from '../core/fantaleader';
@@ -16,7 +17,7 @@ import { Sheet } from '../ui/sheet';
   imports: [Sheet, Avatar, Skeleton, Icon],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <dialog #dlg class="sheet tabbed" (click)="backdrop($event)" aria-labelledby="fls-h" (close)="userId.set(null)">
+    <dialog #dlg class="sheet tabbed" (click)="backdrop($event)" aria-labelledby="fls-h" (close)="closed()">
       <div class="grab" aria-hidden="true"></div>
       <button type="button" class="x-close" (click)="dlg.close()" aria-label="Chiudi"><span><app-icon name="x" [size]="16" /></span></button>
       @if (userId(); as id) {
@@ -41,8 +42,9 @@ import { Sheet } from '../ui/sheet';
         }
         @if (fl.playerOf().get(id)?.description; as d) { <p class="desc">{{ d }}</p> }
 
-        <!-- le tre schede stanno una sopra l'altra nella stessa cella: l'area è alta quanto la più alta, niente salti -->
-        <div class="panel-area" role="tabpanel" [attr.aria-labelledby]="'fls-tab-' + tab()">
+        <!-- solo la scheda scelta sta nel flusso: il foglio è alto quanto lei. Cambiando scheda il contenuto scorre di lato,
+             poi l'area prende la nuova altezza (setTab) -->
+        <div #area class="panel-area" role="tabpanel" [attr.aria-labelledby]="'fls-tab-' + tab()">
           <div class="pane" [class.on]="tab() === 'skill'" [attr.aria-hidden]="tab() !== 'skill'" [attr.inert]="tab() !== 'skill' ? '' : null">
             @if (fl.skillsOf(id).length) {
               <ul class="skills">
@@ -155,9 +157,11 @@ import { Sheet } from '../ui/sheet';
     .desc { margin: 0; line-height: 1.45; font-style: italic; color: var(--muted); }
     /* foglio con la barra delle schede in fondo: la barra resta attaccata al bordo basso mentre il contenuto scorre */
     dialog.sheet.tabbed { padding-bottom: 0; }
-    .panel-area { display: grid; flex: 1 0 auto; min-height: 200px; align-content: start; }
-    .pane { grid-area: 1 / 1; display: flex; flex-direction: column; gap: 12px; min-width: 0; visibility: hidden; }
-    .pane.on { visibility: visible; }
+    .panel-area { position: relative; flex: none; }
+    .pane { display: none; flex-direction: column; gap: 12px; min-width: 0; }
+    .pane.on { display: flex; }
+    /* la scheda che esce durante lo scorrimento: fuori dal flusso, in alto, sopra la stessa area */
+    .pane.leaving { display: flex; position: absolute; inset: 0 0 auto 0; }
     /* barra delle schede come quella dell'app: icone grigie, la scelta in verde con la capsula */
     /* stessa altezza e stessa posizione delle icone della barra dell'app (--tabbar-total, --tabbar-pad) */
     .sheet-tabs {
@@ -232,6 +236,10 @@ export class FlPlayerSheet {
   protected readonly session = inject(Session);
   private readonly shared = inject(SharedReads);
   private readonly dlg = viewChild<ElementRef<HTMLDialogElement>>('dlg');
+  private readonly area = viewChild<ElementRef<HTMLElement>>('area');
+  private readonly injector = inject(Injector);
+  /** animazione del cambio scheda in corso: un nuovo tocco la porta subito alla fine */
+  private anim: { progress(p: number): unknown; kill(): unknown } | null = null;
   protected readonly userId = signal<string | null>(null);
   protected readonly tabs = [
     { key: 'skill', label: 'Skill', icon: 'sparkle' },
@@ -290,9 +298,55 @@ export class FlPlayerSheet {
     this.pick.set(p);
   }
 
-  protected setTab(k: 'skill' | 'stats' | 'points'): void {
+  /**
+   * Cambio scheda: prima il contenuto scorre di lato (verso sinistra andando a destra nella barra, e viceversa)
+   * con l'area ferma all'altezza di prima; poi l'area si allunga o si accorcia fino alla nuova scheda.
+   * In tutto meno di mezzo secondo; con «riduci movimento» cambia e basta.
+   */
+  protected async setTab(k: 'skill' | 'stats' | 'points'): Promise<void> {
+    const prev = this.tab();
+    if (k === prev) return;
+    this.finishAnim();
+    const area = this.area()?.nativeElement;
+    const m = area && motionOk() ? await loadMotion() : null;
+    if (!m || !area || this.tab() !== prev) { this.tab.set(k); this.pick.set(null); return; }
+    const old = area.querySelector<HTMLElement>('.pane.on');
+    const h0 = area.offsetHeight;
+    m.gsap.set(area, { height: h0, overflow: 'clip' });
+    old?.classList.add('leaving');
     this.tab.set(k);
     this.pick.set(null);
+    await new Promise<void>((done) => afterNextRender({ read: () => done() }, { injector: this.injector }));
+    const next = area.querySelector<HTMLElement>('.pane.on');
+    if (!next || this.tab() !== k) { old?.classList.remove('leaving'); m.gsap.set(area, { clearProps: 'height,overflow' }); return; }
+    const order = this.tabs.map((t) => t.key);
+    const dir = order.indexOf(k) > order.indexOf(prev) ? 1 : -1;
+    const shift = area.clientWidth + 16;
+    const h1 = next.offsetHeight;
+    const tl = m.gsap.timeline({
+      defaults: { ease: EASE },
+      onComplete: () => {
+        old?.classList.remove('leaving');
+        m.gsap.set([old, next].filter((e): e is HTMLElement => !!e), { clearProps: 'transform' });
+        m.gsap.set(area, { clearProps: 'height,overflow' });
+        this.anim = null;
+      },
+    });
+    tl.fromTo(next, { x: dir * shift }, { x: 0, duration: 0.26 }, 0);
+    if (old) tl.to(old, { x: -dir * shift, duration: 0.26 }, 0);
+    if (Math.abs(h1 - h0) >= 1) tl.to(area, { height: h1, duration: 0.22 });
+    this.anim = tl;
+  }
+
+  private finishAnim(): void {
+    const a = this.anim;
+    this.anim = null;
+    if (a) { a.progress(1); a.kill(); }
+  }
+
+  protected closed(): void {
+    this.finishAnim();
+    this.userId.set(null);
   }
 
   protected sg(n: number): string {
