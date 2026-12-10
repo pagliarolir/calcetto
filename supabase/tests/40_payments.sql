@@ -73,7 +73,7 @@ select n as chi, kind, body from notifications x join ids on ids.id = x.user_id 
 set role authenticated; select as_user('P1'), pay_mark_paid(pid('P1'), 1500, 'cash', pid('P3')); reset role;
 select count(*) as debiti_rimasti from pay_transfers();
 
-\echo '--- 8) vista di Bobbo: solo ciò che lo riguarda, metodi di chi deve pagare'
+\echo '--- 8) vista di Bobbo: i pagamenti da fare di tutti (migrazione 74), spese sue, metodi di chi deve pagare'
 set role authenticated; select as_user('P1'), pay_add_expense('Pizza', 2000, pid('P1'), array[pid('P2'), pid('P4')]); reset role;
 set role authenticated; select as_user('P2');
 select jsonb_array_length(o->'transfers') as debiti_visti, (o->'transfers'->0->>'amount_cents') as importo,

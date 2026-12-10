@@ -7,7 +7,13 @@ import { Supabase } from './supabase';
 
 /** Pagamenti (migrazione 54): conti tipo Splitwise. Gli importi sono sempre in centesimi. */
 export type PayMethod = 'paypal' | 'iban' | 'cash';
-export interface PayTransfer { from_id: string; to_id: string; amount_cents: number }
+/** un pezzo di un pagamento da fare: quanto e chi stava in mezzo (vuoto = debito diretto; migrazione 74) */
+export interface PayPart { amount_cents: number; via: string[] }
+/**
+ * Un pagamento da fare. `parts` dice da cosa viene (somma = importo); `pending_cents` quanto è già segnato e aspetta
+ * la conferma di chi riceve (migrazione 74: li vedono tutti).
+ */
+export interface PayTransfer { from_id: string; to_id: string; amount_cents: number; parts?: PayPart[]; pending_cents?: number }
 export interface PaySettlement {
   id: number; from_id: string; to_id: string; amount_cents: number; method: PayMethod;
   status: 'pending' | 'confirmed' | 'rejected'; created_by: string | null; created_at: string; decided_by: string | null; decided_at: string | null;
@@ -73,6 +79,27 @@ export function fieldChoices<T extends Match>(all: T[], boss: boolean, now = Dat
 export function nextMatch<T extends Match>(all: T[], now = Date.now()): T | undefined {
   return all.filter((m) => m.status !== 'cancelled' && Date.parse(m.starts_at) >= now)
     .sort((a, b) => a.starts_at.localeCompare(b.starts_at))[0];
+}
+
+/** importo unito: più pezzi, o un debito girato da chi stava in mezzo */
+export function isMerged(t: PayTransfer): boolean {
+  const p = t.parts ?? [];
+  return p.length > 1 || p.some((x) => x.via.length > 0);
+}
+
+/** un debito girato: chi paga, a chi, quanto, e i due vicini di chi sta in mezzo (prev gli doveva, lui doveva a next) */
+export interface PayRelay { from_id: string; to_id: string; amount_cents: number; prev: string; next: string }
+/** i debiti in cui `uid` sta in mezzo: qualcuno paga al posto suo chi doveva ricevere da lui */
+export function relaysOf(transfers: PayTransfer[], uid: string | null): PayRelay[] {
+  if (!uid) return [];
+  const out: PayRelay[] = [];
+  for (const t of transfers) {
+    for (const p of t.parts ?? []) {
+      const chain = [t.from_id, ...p.via, t.to_id], i = chain.indexOf(uid);
+      if (i > 0 && i < chain.length - 1) out.push({ from_id: t.from_id, to_id: t.to_id, amount_cents: p.amount_cents, prev: chain[i - 1], next: chain[i + 1] });
+    }
+  }
+  return out;
 }
 
 /** prenotati di una partita: i titolari e, nella modalità libera, i disponibili */
@@ -147,7 +174,10 @@ export class Payments {
   async load(): Promise<PayOverview> {
     const d = must(await this.sb.rpc('pay_overview')) as PayOverview;
     d.balance_cents = +d.balance_cents;
-    d.transfers = d.transfers.map((t) => ({ ...t, amount_cents: +t.amount_cents }));
+    d.transfers = d.transfers.map((t) => ({
+      ...t, amount_cents: +t.amount_cents, pending_cents: +(t.pending_cents ?? 0),
+      parts: (t.parts ?? []).map((p) => ({ amount_cents: +p.amount_cents, via: p.via ?? [] })),
+    }));
     this.data.set(d);
     return d;
   }
@@ -175,7 +205,8 @@ export class Payments {
     const d = this.data();
     if (d && from) {
       const transfers = d.transfers
-        .map((t) => (t.from_id === from && t.to_id === to ? { ...t, amount_cents: t.amount_cents - cents } : t))
+        // i pezzi non tornano più con l'importo scalato: spariscono fino alla rilettura
+        .map((t) => (t.from_id === from && t.to_id === to ? { ...t, amount_cents: t.amount_cents - cents, parts: [] } : t))
         .filter((t) => t.amount_cents > 0);
       this.data.set({ ...d, transfers });
     }

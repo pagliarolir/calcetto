@@ -1,7 +1,7 @@
 \set ON_ERROR_STOP 1
 \pset footer off
 -- Pagamenti (migrazione 60): IBAN degli altri mascherato (anche al Leader), copiabile solo da chi deve pagare;
--- i debiti di tutti solo al Leader (migrazione 61)
+-- i debiti di tutti solo al Leader (migrazione 61), poi di nuovo a tutti (migrazione 74)
 insert into auth.users (email, raw_user_meta_data)
 select 'u'||g||'@x.it', jsonb_build_object('first_name', 'P'||g) from generate_series(1,4) g;
 update profiles set nickname = 'Bobbo' where first_name = 'P2';
@@ -20,7 +20,7 @@ select as_user('P3'), (select m->>'iban' from jsonb_array_elements(pay_overview(
 \echo '--- copia: P2 sì, P3 il suo sì'
 select as_user('P2'), pay_reveal_iban(pid('P3')) as copia_p2;
 select as_user('P3'), pay_reveal_iban(pid('P3')) as copia_p3;
-\echo '--- dalla migrazione 61 i debiti di tutti li vede solo il Leader: P4 vede solo il suo (1 riga)'
+\echo '--- dalla migrazione 74 i pagamenti da fare di tutti li vedono tutti: anche P4 vede 3 righe (i dati di pagamento restano i suoi)'
 select as_user('P4'), jsonb_array_length(pay_overview()->'transfers') as debiti_visti_da_p4;
 do $$ begin
   perform as_user('P2');
@@ -31,7 +31,9 @@ do $$ begin
   if (select m->>'iban' from jsonb_array_elements(pay_overview()->'methods') m where m->>'user_id' = pid('P3')::text) not like 'IT60*%' then
     raise exception 'anche al Leader va mascherato'; end if;
   perform as_user('P4');
-  if jsonb_array_length(pay_overview()->'transfers') <> 1 then raise exception 'P4 vede solo i suoi debiti'; end if;
+  if jsonb_array_length(pay_overview()->'transfers') <> 3 then raise exception 'P4 vede tutti i pagamenti da fare'; end if;
+  if exists (select 1 from jsonb_array_elements(pay_overview()->'methods') m where m->>'user_id' <> pid('P4')::text and m->>'user_id' <> pid('P3')::text) then
+    raise exception 'P4 vede solo i dati di chi deve pagare'; end if;
   perform as_user('P1');
   if jsonb_array_length(pay_overview()->'transfers') <> 3 then raise exception 'il Leader vede tutti i debiti'; end if;
 end $$;

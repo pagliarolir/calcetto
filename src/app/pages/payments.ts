@@ -7,7 +7,7 @@ import { Api } from '../core/api';
 import { Confirm } from '../core/confirm';
 import { fmtDate, fmtDayShort } from '../core/format';
 import { Match } from '../core/models';
-import { bookedIds, eur, fieldChoices, ibanGroups, nextMatch, parseEuro, PayExpense, PayMethod, PayMethods, Payments, paypalLink, PaySettlement, PayTransfer } from '../core/payments';
+import { bookedIds, eur, fieldChoices, ibanGroups, isMerged, nextMatch, parseEuro, PayExpense, PayMethod, PayMethods, PayPart, Payments, paypalLink, PaySettlement, PayTransfer, relaysOf } from '../core/payments';
 import { Session } from '../core/session';
 import { errorMessage } from '../core/supabase';
 import { Toasts } from '../core/toast';
@@ -60,7 +60,8 @@ type Fold = 'tutti' | 'spese' | 'storico' | 'visibilita';
         <h1 appFitText>Conti</h1>
         <app-info-tip label="Come funziona" [lines]="[
           'Chi paga una spesa la inserisce e sceglie tra chi dividerla.',
-          'I conti si semplificano: ognuno fa meno passaggi possibili.',
+          'Se devi a Marco e Marco deve a Riccardo, paghi direttamente Riccardo: i conti si uniscono solo così.',
+          'Se due persone si devono soldi a vicenda, si scalano e resta solo la differenza.',
           'Salda apre PayPal con l’importo o mostra l’IBAN: i soldi non passano dall’app.',
           'Il debito si chiude quando chi riceve conferma.']" />
         <button type="button" class="btn small push data-btn" (click)="openMethods()">
@@ -111,6 +112,11 @@ type Fold = 'tutti' | 'spese' | 'storico' | 'visibilita';
                 }
               </div>
               @if (waiting(t.to_id)) { <span class="small muted wait-note">In attesa di conferma</span> }
+              @if (isMerged(t)) {
+                <ul class="parts" [attr.aria-label]="'Da cosa vengono i ' + eur(t.amount_cents)">
+                  @for (p of t.parts; track $index) { <li><b class="num">{{ eur(p.amount_cents) }}</b> {{ p.via.length ? 'che dovevi a ' + session.name(p.via[0]) : 'che gli dovevi' }}</li> }
+                </ul>
+              }
             } @empty {
               <p class="muted small none">Non devi niente a nessuno.</p>
             }
@@ -128,29 +134,51 @@ type Fold = 'tutti' | 'spese' | 'storico' | 'visibilita';
                   <b class="num amt get">{{ eur(t.amount_cents) }}</b></span>
                 <button type="button" class="pay-btn get" (click)="openReceive(t)" [attr.aria-label]="'Segna che ' + session.name(t.from_id) + ' ti ha pagato'" title="Segna ricevuto"><app-icon name="check" [size]="18" /></button>
               </div>
+              @if (isMerged(t)) {
+                <ul class="parts" [attr.aria-label]="'Da cosa vengono i ' + eur(t.amount_cents)">
+                  @for (p of t.parts; track $index) { <li><b class="num">{{ eur(p.amount_cents) }}</b> {{ p.via.length ? 'che ti doveva ' + session.name(p.via[p.via.length - 1]) : 'che ti doveva' }}</li> }
+                </ul>
+              }
             } @empty {
               <p class="muted small none">Nessuno ti deve niente.</p>
             }
           </section>
         </div>
 
+        @if (relays().length) {
+          <section class="panel relays" aria-label="Pagati da altri al posto tuo">
+            @for (r of relays(); track $index) {
+              <p><b>{{ session.name(r.from_id) }}</b> dà <b class="num">{{ eur(r.amount_cents) }}</b> a <b>{{ session.name(r.to_id) }}</b> al posto tuo:
+                {{ session.name(r.prev) }} li doveva a te, tu a {{ session.name(r.next) }}.</p>
+            }
+          </section>
+        }
+
         <div class="folds">
-          @if (d.boss) {
           <details class="panel fold cfold" [open]="folds().has('tutti')" (toggle)="toggled('tutti', $event)">
-              <summary><h3>Tutti i conti</h3><app-info-tip label="Cosa vedi qui" [lines]="['I debiti di tutto il gruppo, già semplificati.', 'Puoi segnare un pagamento per conto di qualcuno: vale subito.']" /><app-icon name="chevron" [size]="18" class="chev" /></summary>
-              @if (d.transfers.length) {
-                <ul class="list">
-                  @for (t of d.transfers; track t.from_id + t.to_id) {
-                    <li class="list-item tight">
+            <summary><h3>Tutti i conti</h3><app-info-tip label="Cosa vedi qui" [lines]="allTips()" /><app-icon name="chevron" [size]="18" class="chev" /></summary>
+            @if (d.transfers.length) {
+              <ul class="list">
+                @for (t of d.transfers; track t.from_id + t.to_id) {
+                  <li class="list-item tight all-row">
+                    <div class="all-main">
                       <span class="grow">{{ session.name(t.from_id) }} <app-icon name="back" [size]="14" class="to" /> {{ session.name(t.to_id) }}</span>
                       <b class="num">{{ eur(t.amount_cents) }}</b>
-                      <button type="button" class="btn small ghost" (click)="openOnBehalf(t)">Segna pagato</button>
-                    </li>
-                  }
-                </ul>
-              } @else { <p class="muted small">Tutti in pari.</p> }
-            </details>
-          }
+                      @if (d.boss) { <button type="button" class="btn small ghost" (click)="openOnBehalf(t)">Segna pagato</button> }
+                    </div>
+                    @if (t.pending_cents) {
+                      <span class="small muted pend"><app-icon name="clock" [size]="14" /> {{ eur(t.pending_cents) }} da confermare</span>
+                    }
+                    @if (isMerged(t)) {
+                      <ul class="parts" [attr.aria-label]="'Da cosa vengono i ' + eur(t.amount_cents)">
+                        @for (p of t.parts; track $index) { <li><b class="num">{{ eur(p.amount_cents) }}</b> {{ chainText(t, p) }}</li> }
+                      </ul>
+                    }
+                  </li>
+                }
+              </ul>
+            } @else { <p class="muted small">Tutti in pari.</p> }
+          </details>
 
           <details class="panel fold cfold" [open]="folds().has('spese')" (toggle)="toggled('spese', $event)">
             <summary><h3>Spese</h3><app-icon name="chevron" [size]="18" class="chev" /></summary>
@@ -193,7 +221,7 @@ type Fold = 'tutti' | 'spese' | 'storico' | 'visibilita';
 
           @if (d.boss && d.settings; as st) {
             <details class="panel fold cfold" [open]="folds().has('visibilita')" (toggle)="toggled('visibilita', $event)">
-              <summary><h3>Chi vede i Pagamenti</h3><app-info-tip label="Anteprima" [lines]="['Per ora li vedono il Leader e le persone scelte qui.', 'Aprendoli a tutti, ognuno vede solo i propri conti.']" /><app-icon name="chevron" [size]="18" class="chev" /></summary>
+              <summary><h3>Chi vede i Pagamenti</h3><app-info-tip label="Anteprima" [lines]="['Per ora li vedono il Leader e le persone scelte qui.', 'Aprendoli a tutti, ognuno vede i pagamenti da fare del gruppo e le proprie spese.']" /><app-icon name="chevron" [size]="18" class="chev" /></summary>
               <label class="switch"><span>Aperti a tutti</span><input type="checkbox" role="switch" [checked]="st.public" (change)="setPublic($any($event.target).checked)" /></label>
               @if (!st.public) {
                 <div class="row-wrap">
@@ -465,6 +493,13 @@ type Fold = 'tutti' | 'spese' | 'storico' | 'visibilita';
     .sym { display: inline-grid; place-items: center; }
     .exp .grow, .hist .grow { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
     .to { display: inline-block; transform: rotate(180deg); vertical-align: -2px; color: var(--muted); }
+    /* da cosa viene un importo unito, sotto la riga */
+    .parts { list-style: none; margin: 0; padding-left: 8px; border-left: 2px solid var(--line); display: grid; gap: 4px; font-size: var(--step--1); color: var(--muted); }
+    .parts b { color: var(--ink); }
+    .all-row { flex-direction: column; align-items: stretch; gap: 8px; }
+    .all-main, .pend { display: flex; align-items: center; gap: 8px; }
+    .relays { display: grid; gap: 8px; padding: 12px 16px; font-size: var(--step--1); }
+    .relays p { margin: 0; }
     .struck { text-decoration: line-through; color: var(--muted); }
     .folds { display: flex; flex-direction: column; gap: 12px; }
     /* tendine compatte come gli Strumenti del Leader */
@@ -535,6 +570,14 @@ export class PaymentsPage implements OnInit {
 
   protected readonly myDebts = computed(() => (this.pay.data()?.transfers ?? []).filter((t) => t.from_id === this.me()));
   protected readonly myCredits = computed(() => (this.pay.data()?.transfers ?? []).filter((t) => t.to_id === this.me()));
+  /** debiti in cui sto in mezzo: qualcuno paga al posto mio chi doveva ricevere da me (migrazione 74) */
+  protected readonly relays = computed(() => relaysOf(this.pay.data()?.transfers ?? [], this.me()));
+  protected readonly isMerged = isMerged;
+  protected readonly allTips = computed(() => [
+    'I pagamenti da fare di tutto il gruppo.',
+    'Sotto un importo unito trovi da cosa viene: chi doveva i soldi a chi.',
+    ...(this.pay.data()?.boss ? ['Puoi segnare un pagamento per conto di qualcuno: vale subito.'] : []),
+  ]);
   /** conferme da dare: a me, o (per il Leader) a chiunque */
   /** ho messo almeno PayPal o IBAN */
   protected readonly hasMyMethods = computed(() => {
@@ -661,6 +704,12 @@ export class PaymentsPage implements OnInit {
   }
 
   protected methodLabel(m: PayMethod): string { return METHOD_LABEL[m]; }
+  /** «che Bobbo doveva a Marco e Marco a Riccardo» */
+  protected chainText(t: PayTransfer, p: PayPart): string {
+    const c = [t.from_id, ...p.via, t.to_id].map((x) => this.session.name(x));
+    const hops = c.slice(1).map((to, i) => (i === 0 ? `${c[0]} doveva a ${to}` : `${c[i]} a ${to}`));
+    return 'che ' + (hops.length > 1 ? `${hops.slice(0, -1).join(', ')} e ${hops[hops.length - 1]}` : hops[0]);
+  }
   protected when(iso: string): string { return fmtDate(iso); }
   protected day(iso: string): string { return fmtDayShort(iso); }
   protected methodsOf(uid: string): PayMethods | undefined { return this.pay.data()?.methods.find((m) => m.user_id === uid); }
