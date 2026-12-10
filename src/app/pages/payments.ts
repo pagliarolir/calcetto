@@ -7,7 +7,7 @@ import { Api } from '../core/api';
 import { Confirm } from '../core/confirm';
 import { fmtDate, fmtDayShort } from '../core/format';
 import { Match } from '../core/models';
-import { eur, fieldChoices, ibanGroups, parseEuro, PayExpense, PayMethod, PayMethods, Payments, paypalLink, PaySettlement, PayTransfer } from '../core/payments';
+import { bookedIds, eur, fieldChoices, ibanGroups, nextMatch, parseEuro, PayExpense, PayMethod, PayMethods, Payments, paypalLink, PaySettlement, PayTransfer } from '../core/payments';
 import { Session } from '../core/session';
 import { errorMessage } from '../core/supabase';
 import { Toasts } from '../core/toast';
@@ -781,10 +781,18 @@ export class PaymentsPage implements OnInit {
     this.whoOpen.set(false);
     this.matchLineup.set(null);
     queueMicrotask(() => { const d = this.expDlg()?.nativeElement; if (d && !d.open) d.showModal(); });
-    if (!this.pastMatches().length) {
+    // ricalcolata a ogni apertura: la lista della prossima partita può essersi appena riempita
+    {
       try {
-        // la prossima partita solo da due ore prima, poi le ultime giocate (fieldChoices)
-        this.pastMatches.set(fieldChoices(await this.shared.recentMatches(30), !!this.pay.data()?.boss));
+        // la prossima partita da due ore prima, o prima se la lista è già piena; poi le ultime giocate (fieldChoices)
+        const all = await this.shared.recentMatches(30);
+        const next = nextMatch(all), full = new Set<string>();
+        if (next) {
+          const booked = bookedIds(await this.api.board(next.id).catch(() => []));
+          this.booked.set(new Map([[next.id, booked]]));
+          if (booked.length >= (next.players_per_team ?? 5) * 2) full.add(next.id);
+        }
+        this.pastMatches.set(fieldChoices(all, !!this.pay.data()?.boss, Date.now(), full));
       } catch { /* senza partite si inserisce a mano */ }
     }
     // partite che hanno già il campo nei Conti (si riguarda a ogni apertura: qualcuno può averlo appena diviso)
@@ -793,6 +801,8 @@ export class PaymentsPage implements OnInit {
 
   /** partite con il campo già nei Conti (migrazione 68) */
   protected readonly fieldDone = signal(new Set<string>());
+  /** prenotati della prossima partita: senza squadre fatte, il campo si divide tra loro */
+  private readonly booked = signal(new Map<string, string[]>());
   /** perché una partita non si può scegliere: campo già diviso (quelle di più di 3 giorni fa non sono in elenco) */
   protected matchLock(m: Match): string | null {
     return this.fieldDone().has(m.id) ? 'già divisa' : null;
@@ -809,8 +819,10 @@ export class PaymentsPage implements OnInit {
     if (!parseEuro(this.eAmount())) this.eAmount.set('30');
     try {
       const rows = await this.api.lineup(id);
-      if (rows.length) {
-        const ids = new Set(rows.map((r) => r.user_id));
+      // squadre non ancora fatte (partita futura con la lista piena): si propongono i prenotati
+      const fallback = rows.length ? [] : (this.booked().get(id) ?? []);
+      if (rows.length || fallback.length) {
+        const ids = new Set(rows.length ? rows.map((r) => r.user_id) : fallback);
         this.eUsers.set(new Set(ids));
         this.matchLineup.set({ ids, day: fmtDate(m?.starts_at ?? ''), future: !!m && Date.parse(m.starts_at) > Date.now() });
         // chi ha pagato resta quello scelto (di solito chi scrive), anche se non ha giocato

@@ -56,17 +56,28 @@ export function ibanGroups(iban: string): string {
 }
 
 /**
- * Partite della tendina della spesa: la prossima (solo da due ore prima dell'inizio) e le ultime giocate,
- * 6 in tutto; quelle di più di 3 giorni fa solo per il Leader (il server lo controlla comunque).
+ * Partite della tendina della spesa: la prossima e le ultime giocate, 6 in tutto; quelle di più di 3 giorni fa
+ * solo per il Leader (il server lo controlla comunque). La prossima compare da due ore prima dell'inizio, oppure
+ * prima se la lista è già piena (`full`: id delle partite con tanti prenotati quanti i posti; scelta del proprietario).
  */
-export function fieldChoices<T extends Match>(all: T[], boss: boolean, now = Date.now()): T[] {
+export function fieldChoices<T extends Match>(all: T[], boss: boolean, now = Date.now(), full: ReadonlySet<string> = new Set()): T[] {
   const ok = all.filter((m) => m.status !== 'cancelled');
-  // la prossima partita compare solo da due ore prima dell'inizio (scelta del proprietario)
-  const next = ok.filter((m) => Date.parse(m.starts_at) >= now && Date.parse(m.starts_at) - 2 * 3600e3 <= now)
-    .sort((a, b) => a.starts_at.localeCompare(b.starts_at))[0];
+  const upcoming = nextMatch(ok, now);
+  const next = upcoming && (Date.parse(upcoming.starts_at) - 2 * 3600e3 <= now || full.has(upcoming.id)) ? upcoming : undefined;
   const past = ok.filter((m) => Date.parse(m.starts_at) < now && (boss || Date.parse(m.starts_at) >= now - 3 * 864e5))
     .sort((a, b) => b.starts_at.localeCompare(a.starts_at));
   return [...(next ? [next] : []), ...past].slice(0, 6);
+}
+
+/** la prima partita non ancora iniziata (e non annullata) */
+export function nextMatch<T extends Match>(all: T[], now = Date.now()): T | undefined {
+  return all.filter((m) => m.status !== 'cancelled' && Date.parse(m.starts_at) >= now)
+    .sort((a, b) => a.starts_at.localeCompare(b.starts_at))[0];
+}
+
+/** prenotati di una partita: i titolari e, nella modalità libera, i disponibili */
+export function bookedIds(board: { user_id: string; list: string }[]): string[] {
+  return board.filter((b) => b.list === 'team' || b.list === 'pending').map((b) => b.user_id);
 }
 
 @Injectable({ providedIn: 'root' })
