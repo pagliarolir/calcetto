@@ -22,8 +22,8 @@ create function pagato(p_from text, p_to text, p_cents int, p_status text, p_at 
   insert into pay_settlements (from_id, to_id, amount_cents, method, status, created_at, decided_at)
   values (pid(p_from), pid(p_to), p_cents, 'cash', p_status, p_at, case when p_status <> 'pending' then p_at end) $$;
 
-\echo '--- 1) la migrazione ha registrato il suo azzeramento: taglio al 26 novembre 2026 alle 00:00 (fino al 25 incluso), ora di Roma'
-select count(*) as azzeramenti, bool_and(cut_at = timestamp '2026-11-26 00:00' at time zone 'Europe/Rome') as taglio_25_novembre from pay_resets;
+\echo '--- 1) la migrazione ha registrato il suo azzeramento: tutto fino al momento in cui è stata applicata'
+select count(*) as azzeramenti, bool_and(cut_at <= now()) as taglio_fino_a_ora from pay_resets;
 
 \echo '--- 2) prima del taglio (5 giorni fa): campo di Riccardo, birre di Bobbo, Riccardo salda Bobbo, Marco segna in attesa;'
 \echo '       partita di 6 giorni fa con la spesa inserita ieri (conta la data della partita); dopo: campo di ieri e Marco dà 5 €'

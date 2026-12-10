@@ -1,4 +1,5 @@
--- Conti azzerati fino al 25 novembre 2026 incluso (scelta del proprietario, 10/12/2026): il taglio è il 26/11 alle 00:00.
+-- Conti azzerati: si riparte da zero (scelta del proprietario, 10/12/2026, dopo aver chiarito i conti con tutti a voce).
+-- Il taglio è il momento in cui la migrazione viene applicata: tutte le spese e tutti i pagamenti fino ad allora.
 --
 -- Niente si cancella: le spese di prima del taglio vanno nel cestino (deleted_at, come «Togli la spesa» ma senza avvisi)
 -- e i pagamenti di prima diventano 'archived'. Così saldi, piano, cartellini e liste non li contano più.
@@ -109,5 +110,5 @@ end $$;
 revoke execute on function public.pay_overview() from public, anon;
 grant execute on function public.pay_overview() to authenticated;
 
--- 5) il taglio scelto dal proprietario: tutto ciò che viene fino al 25 novembre 2026 incluso (ora di Roma)
-select public.pay_reset_before(timestamp '2026-11-26 00:00' at time zone 'Europe/Rome');
+-- 5) il taglio scelto dal proprietario: tutto, fino a ora
+select public.pay_reset_before(now());
