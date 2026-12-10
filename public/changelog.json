@@ -1,14 +1,5 @@
 [
   {
-    "id": 12,
-    "date": "2026-12-10",
-    "items": [
-      "Conti: tutti vedono i pagamenti da fare del gruppo, anche quelli già segnati e in attesa di conferma.",
-      "Conti: quando un importo ne unisce più di uno, sotto c'è da cosa viene (per esempio 3 € tuoi e 3 € che dovevi a un altro).",
-      "Conti: i debiti si uniscono solo tra chi si doveva davvero dei soldi, con al massimo una persona in mezzo. E se qualcuno paga al posto tuo, lo vedi."
-    ]
-  },
-  {
     "id": 11,
     "date": "2026-12-10",
     "items": [
