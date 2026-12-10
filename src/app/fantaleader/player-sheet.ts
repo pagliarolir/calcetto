@@ -1,5 +1,5 @@
 import { afterNextRender, ChangeDetectionStrategy, Component, ElementRef, inject, Injector, signal, viewChild } from '@angular/core';
-import { EASE, loadMotion, motionOk } from '../core/motion';
+import { loadMotion, motionOk } from '../core/motion';
 import { SharedReads } from '../core/shared-reads';
 import { Icon } from '../ui/icon';
 import { FantaLeader, FlPoints, fmtPts, ruleSummary } from '../core/fantaleader';
@@ -301,7 +301,7 @@ export class FlPlayerSheet {
   /**
    * Cambio scheda: prima il contenuto scorre di lato (verso sinistra andando a destra nella barra, e viceversa)
    * con l'area ferma all'altezza di prima; poi l'area si allunga o si accorcia fino alla nuova scheda.
-   * In tutto meno di mezzo secondo; con «riduci movimento» cambia e basta.
+   * Curva ease-in-out (scelta del proprietario, 10/12/2026), ogni passo sotto il mezzo secondo; con «riduci movimento» cambia e basta.
    */
   protected async setTab(k: 'skill' | 'stats' | 'points'): Promise<void> {
     const prev = this.tab();
@@ -324,7 +324,7 @@ export class FlPlayerSheet {
     const shift = area.clientWidth + 16;
     const h1 = next.offsetHeight;
     const tl = m.gsap.timeline({
-      defaults: { ease: EASE },
+      defaults: { ease: 'power2.inOut' },
       onComplete: () => {
         old?.classList.remove('leaving');
         m.gsap.set([old, next].filter((e): e is HTMLElement => !!e), { clearProps: 'transform' });
@@ -332,9 +332,9 @@ export class FlPlayerSheet {
         this.anim = null;
       },
     });
-    tl.fromTo(next, { x: dir * shift }, { x: 0, duration: 0.26 }, 0);
-    if (old) tl.to(old, { x: -dir * shift, duration: 0.26 }, 0);
-    if (Math.abs(h1 - h0) >= 1) tl.to(area, { height: h1, duration: 0.22 });
+    tl.fromTo(next, { x: dir * shift }, { x: 0, duration: 0.42 }, 0);
+    if (old) tl.to(old, { x: -dir * shift, duration: 0.42 }, 0);
+    if (Math.abs(h1 - h0) >= 1) tl.to(area, { height: h1, duration: 0.34 });
     this.anim = tl;
   }
 

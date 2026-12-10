@@ -75,7 +75,7 @@ PWA Angular 21 + Supabase per la partita settimanale. Leggi `README.md` per l'ar
   - niente pillole o etichette che ripetono ciò che si vede già, niente doppi segnali (fondo colorato + pallino), niente maiuscole spaziate su testo piccolo, niente emoji nelle etichette;
   - titoli a peso 500 (la gerarchia la danno dimensione e colore); nomi corti (le schede della Classifica stanno su una riga);
   - spaziature (padding, margini, gap) in multipli di 4 px; elementi uguali con spazi uguali;
-  - movimento: una sola curva `--ease`, niente rimbalzi; l'eccezione è l'`ease-in-out` della tendina della risposta;
+  - movimento: una sola curva `--ease`, niente rimbalzi; le eccezioni sono l'`ease-in-out` della tendina della risposta e del cambio scheda nella scheda giocatore del FantaLeader (scorrimento di lato 0,42 s, poi altezza 0,34 s, `fantaleader/player-sheet.ts`);
   - testo ≥ 4,5:1 in ogni tema; un testo sopra un riquadro color gesso usa `--on-chalk`, non `--turf`;
   - le ombre non devono essere tagliate dai contenitori che scorrono: margine interno compensato da margini negativi (come `.list-panel` e `.choice-wrap`).
 
