@@ -130,10 +130,15 @@ type Fold = 'tutti' | 'spese' | 'storico' | 'visibilita';
               <div class="debt drow">
                 <a class="plink" [routerLink]="['/giocatore', t.from_id]" tabindex="-1" aria-hidden="true"><app-avatar [userId]="t.from_id" [size]="28" /></a>
                 <span class="dinfo"><span class="dname-l"><a class="dname plink" [routerLink]="['/giocatore', t.from_id]">{{ session.name(t.from_id) }}</a>
-                    <button type="button" class="bell" [class.off]="!afterOne()" (click)="remind(t)" [attr.aria-label]="'Manda un promemoria a ' + session.name(t.from_id)" [title]="afterOne() ? 'Manda un promemoria' : 'Promemoria dalle 13'"><app-icon name="bell" [size]="16" /></button></span>
+                    @if (!claimed(t.from_id)) { <button type="button" class="bell" [class.off]="!afterOne()" (click)="remind(t)" [attr.aria-label]="'Manda un promemoria a ' + session.name(t.from_id)" [title]="afterOne() ? 'Manda un promemoria' : 'Promemoria dalle 13'"><app-icon name="bell" [size]="16" /></button> }</span>
                   <b class="num amt get">{{ eur(t.amount_cents) }}</b></span>
-                <button type="button" class="pay-btn get" (click)="openReceive(t)" [attr.aria-label]="'Segna che ' + session.name(t.from_id) + ' ti ha pagato'" title="Segna ricevuto"><app-icon name="check" [size]="18" /></button>
+                @if (claimed(t.from_id)) {
+                  <span class="wait" role="img" aria-label="Da confermare" title="Da confermare"><app-icon name="clock" [size]="20" /></span>
+                } @else {
+                  <button type="button" class="pay-btn get" (click)="openReceive(t)" [attr.aria-label]="'Segna che ' + session.name(t.from_id) + ' ti ha pagato'" title="Segna ricevuto"><app-icon name="check" [size]="18" /></button>
+                }
               </div>
+              @if (claimed(t.from_id)) { <span class="small muted wait-note">Da confermare</span> }
               @if (isMerged(t)) {
                 <ul class="parts" [attr.aria-label]="'Da cosa vengono i ' + eur(t.amount_cents)">
                   @for (p of t.parts; track $index) { <li><b class="num">{{ eur(p.amount_cents) }}</b> {{ p.via.length ? 'che ti doveva ' + session.name(p.via[p.via.length - 1]) : 'che ti doveva' }}</li> }
@@ -713,6 +718,8 @@ export class PaymentsPage implements OnInit {
   protected when(iso: string): string { return fmtDate(iso); }
   protected day(iso: string): string { return fmtDayShort(iso); }
   protected methodsOf(uid: string): PayMethods | undefined { return this.pay.data()?.methods.find((m) => m.user_id === uid); }
+  /** «Ho pagato» in attesa verso di me: si conferma da «Da confermare», non si segna una seconda volta */
+  protected claimed(from: string): PaySettlement | undefined { return this.pay.data()?.pending.find((s) => s.from_id === from && s.to_id === this.me()); }
   protected waiting(to: string): PaySettlement | undefined { return this.pay.data()?.pending.find((s) => s.from_id === this.me() && s.to_id === to); }
   protected myShare(e: PayExpense): number | null { return e.shares.find((s) => s.user_id === this.me())?.amount_cents ?? null; }
   protected canDelete(e: PayExpense): boolean { return !!this.pay.data()?.boss || e.created_by === this.me() || e.payer_id === this.me(); }
