@@ -645,6 +645,9 @@ router-outlet + * { display: block; animation: page-in 160ms var(--ease) both; }
 /* ------------------------------------------------------- foto profilo */
 .avatar { overflow: hidden; }
 .avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* foto e sticker non si salvano tenendo premuto né si trascinano: il tocco va al contenitore */
+.avatar { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+.avatar img { pointer-events: none; -webkit-user-drag: none; }
 .avatar.has-photo { background: var(--surface-2); }
 /* foto in arrivo: scheletro come quello delle pagine (ui/skeleton.ts), un gradino più scuro per vedersi anche sui riquadri; poi la foto compare con una dissolvenza */
 .avatar.loading { --sk-a: color-mix(in srgb, var(--surface-2) 92%, var(--ink)); --sk-b: color-mix(in srgb, var(--surface-2) 84%, var(--ink));

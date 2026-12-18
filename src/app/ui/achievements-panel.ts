@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, ElementRef, inject, OnInit, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal, viewChild } from '@angular/core';
 import { Empty } from './empty';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -9,14 +9,14 @@ import { Session } from '../core/session';
 import { errorMessage } from '../core/supabase';
 import { Toasts } from '../core/toast';
 import { Avatar } from './avatar';
-import { Icon } from './icon';
 import { Confirm } from '../core/confirm';
-import { Sheet } from './sheet';
+import { StickerPic } from './sticker-pic';
+import { Zoom } from './zoom';
 
 /** Scheda «Obiettivi»: album degli sticker, dettaglio, classifica e strumenti del Leader. */
 @Component({
   selector: 'app-achievements-panel',
-  imports: [Sheet, FormsModule, RouterLink, Avatar, Icon, Empty],
+  imports: [Zoom, StickerPic, FormsModule, RouterLink, Avatar, Empty],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="stack-l">
@@ -25,16 +25,10 @@ import { Sheet } from './sheet';
         <ul class="album">
           @for (a of ach.list(); track a.id) {
             <li>
-              <button class="sticker" [class.got]="!!ach.mine(a.id)" (click)="open(a)"
+              <button class="sticker" [class.got]="!!ach.mine(a.id)" (click)="open(a, pic)" (contextmenu)="$event.preventDefault()"
                       [attr.aria-label]="'Sticker numero ' + a.number + ', ' + a.name + (ach.mine(a.id) ? ', sbloccato' : ', da sbloccare')">
-                <span class="pic" [class.shadowed]="!ach.mine(a.id) && !!a.image_path">
-                  @if (ach.mine(a.id)) {
-                    @if (ach.imageUrl(a); as u) { <img [src]="u" alt="" loading="lazy" decoding="async" /> } @else { <span class="ph star" aria-hidden="true">★</span> }
-                  } @else if (ach.imageUrl(a); as u) {
-                    <img class="sil" [src]="u" alt="" loading="lazy" decoding="async" />
-                  } @else {
-                    <span class="ph" aria-hidden="true"><app-icon name="lock" [size]="22" /></span>
-                  }
+                <span #pic class="pic" [class.shadowed]="!ach.mine(a.id) && !!a.image_path" [class.ph]="!ach.mine(a.id) && !a.image_path">
+                  <app-sticker-pic [url]="ach.imageUrl(a)" [shown]="!!ach.mine(a.id)" />
                 </span>
                 <span class="sname">{{ a.name }}</span>
                 <span class="snum" aria-hidden="true">{{ a.number }}</span>
@@ -53,7 +47,7 @@ import { Sheet } from './sheet';
               <a class="who" [routerLink]="['/giocatore', r.user_id]"><app-avatar [userId]="r.user_id" [size]="32" /><span class="ellipsis">{{ session.name(r.user_id) }}</span></a>
               <span class="minis" aria-hidden="true">
                 @for (a of ach.of(r.user_id).slice(0, 6); track a.id) {
-                  @if (ach.imageUrl(a); as u) { <img [src]="u" alt="" [title]="a.name" loading="lazy" decoding="async" /> } @else { <i [title]="a.name">★</i> }
+                  @if (ach.imageUrl(a); as u) { <img [src]="u" alt="" [title]="a.name" draggable="false" loading="lazy" decoding="async" /> } @else { <i [title]="a.name">★</i> }
                 }
               </span>
               <span class="count num">{{ r.count }}/{{ ach.list().length }}</span>
@@ -78,20 +72,15 @@ import { Sheet } from './sheet';
       }
     </div>
 
-    <dialog #dlg class="sheet" (click)="backdrop($event)" (close)="sel.set(null)" aria-labelledby="st-h">
-      <div class="grab" aria-hidden="true"></div>
-      <button type="button" class="x-close" (click)="dlg.close()" aria-label="Chiudi"><span><app-icon name="x" [size]="16" /></span></button>
+    <app-zoom #zoom [label]="sel() ? 'Sticker numero ' + sel()!.number + ', ' + sel()!.name : 'Sticker'" (closed)="sel.set(null)">
       @if (sel(); as a) {
+        <span zoom-pic class="pic big" [class.got]="!!ach.mine(a.id)" [class.shadowed]="!ach.mine(a.id) && !session.isLeader() && !!a.image_path">
+          <app-sticker-pic [url]="ach.imageUrl(a)" [shown]="!!ach.mine(a.id) || session.isLeader()" [big]="true" />
+        </span>
+      }
+      @if (sel(); as a) {
+        <div class="card stack">
         <div class="detail">
-          <span class="pic big" [class.got]="!!ach.mine(a.id)" [class.shadowed]="!ach.mine(a.id) && !session.isLeader() && !!a.image_path">
-            @if (ach.mine(a.id) || session.isLeader()) {
-              @if (ach.imageUrl(a); as u) { <img [src]="u" alt="" loading="lazy" decoding="async" /> } @else { <span class="ph star" aria-hidden="true">★</span> }
-            } @else if (ach.imageUrl(a); as u) {
-              <img class="sil" [src]="u" alt="" loading="lazy" decoding="async" />
-            } @else {
-              <span class="ph" aria-hidden="true"><app-icon name="lock" [size]="34" /></span>
-            }
-          </span>
           <p class="small muted">Sticker n° {{ a.number }}</p>
           <h2 id="st-h">{{ a.name }}</h2>
           @if (mission(a); as m) {
@@ -144,8 +133,9 @@ import { Sheet } from './sheet';
             </div>
           </div>
         }
+        </div>
       }
-    </dialog>
+    </app-zoom>
   `,
   styles: `
     .section > header { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
@@ -158,7 +148,7 @@ import { Sheet } from './sheet';
     .album .sticker { color: inherit; position: relative; }
     .album .sticker:not(.got) .pic:not(.shadowed) { background: rgb(255 255 255 / 8%); box-shadow: none; outline: 2px dashed rgb(241 245 239 / 45%); outline-offset: -2px; }
     .album .got .pic { outline: 0; }
-    .album .ph { color: rgb(241 245 239 / 75%); }
+    .album .pic.ph { color: rgb(241 245 239 / 75%); }
     .album .sticker:not(.got) .sname { color: inherit; opacity: 0.8; }
     .snum { position: absolute; top: -4px; left: calc(50% + 20px); min-width: 20px; height: 20px; padding: 0 4px; border-radius: 10px;
             display: grid; place-items: center; font: 600 0.68rem/1 var(--font-display); background: var(--chalk, #f1f5ef); color: var(--on-chalk); }
@@ -167,20 +157,9 @@ import { Sheet } from './sheet';
     .pic { position: relative; width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; flex: none;
            background: var(--surface-2); box-shadow: inset 0 0 0 2px var(--line); }
     .got .pic, .pic.got { background: radial-gradient(circle at 35% 30%, #fff8d6, #f2c94c 70%); box-shadow: 0 0 0 2px var(--armband), 0 6px 14px rgb(0 0 0 / 18%); }
-    .pic img { width: 100%; height: 100%; object-fit: contain; border-radius: 50%; }
-    .ph { color: var(--muted); display: grid; place-items: center; }
-    /* da sbloccare ma già caricato: sagoma nera con contorno bianco di circa 3 px, come i personaggi da sbloccare */
+    .pic.ph { color: var(--muted); }
+    /* da sbloccare ma già caricato: sagoma nera con contorno bianco (app-sticker-pic), come i personaggi da sbloccare */
     .pic.shadowed { background: radial-gradient(circle at 35% 30%, #9aa59f, #6f7a74); box-shadow: inset 0 0 0 2px rgb(0 0 0 / 15%); }
-    .pic img.sil {
-      width: 74%; height: 74%; border-radius: 0;
-      filter: brightness(0)
-        drop-shadow(1.5px 0 0 #fff) drop-shadow(-1.5px 0 0 #fff) drop-shadow(0 1.5px 0 #fff) drop-shadow(0 -1.5px 0 #fff);
-    }
-    .pic.big img.sil {
-      filter: brightness(0)
-        drop-shadow(2px 0 0 #fff) drop-shadow(-2px 0 0 #fff) drop-shadow(0 2px 0 #fff) drop-shadow(0 -2px 0 #fff);
-    }
-    .ph.star { color: var(--armband-ink); font-size: 1.6rem; }
     .sname { font-size: 0.72rem; font-weight: 600; text-align: center; line-height: 1.15; max-width: 100%; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
     .sticker:not(.got) .sname { color: var(--muted); }
     /* classifica */
@@ -190,13 +169,17 @@ import { Sheet } from './sheet';
     .rank .pos { position: static; width: 20px; text-align: center; color: var(--muted); font-weight: 700; background: none; box-shadow: none; }
     .who { display: inline-flex; align-items: center; gap: 8px; min-width: 0; flex: 1; color: inherit; text-decoration: none; font-weight: 600; }
     .minis { display: inline-flex; gap: 2px; flex: none; }
+    .minis img { pointer-events: none; -webkit-touch-callout: none; -webkit-user-drag: none; }
     .minis img, .minis i { width: 20px; height: 20px; border-radius: 50%; object-fit: contain; display: grid; place-items: center; font-size: 0.7rem; font-style: normal;
                            background: radial-gradient(circle at 35% 30%, #fff8d6, #f2c94c 70%); color: var(--armband-ink); }
     .count { position: static; font-weight: 700; background: none; box-shadow: none; min-width: 36px; }
     .file-btn { position: relative; justify-content: center; }
     /* dettaglio */
     .detail { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; }
-    .pic.big { width: 120px; height: 120px; margin-bottom: 8px; }
+    /* ingrandimento: il tondo riempie il riquadro dello zoom, sotto una scheda con il dettaglio */
+    .pic.big { width: 100%; height: 100%; }
+    .pic.big:not(.got):not(.shadowed) { color: var(--muted); }
+    .card { background: var(--surface); color: var(--ink); border-radius: 16px; padding: 16px; box-shadow: 0 0 0 1px var(--line); }
     .mission { margin: 8px 0 0; }
     .secret { color: var(--muted); font-style: italic; }
     .holders ul { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
@@ -209,7 +192,7 @@ export class AchievementsPanel implements OnInit {
   protected readonly ach = inject(Achievements);
   protected readonly session = inject(Session);
   private readonly toasts = inject(Toasts);
-  private readonly dlg = viewChild<ElementRef<HTMLDialogElement>>('dlg');
+  private readonly zoom = viewChild.required<Zoom>('zoom');
   protected readonly sel = signal<Achievement | null>(null);
   protected readonly busy = signal(false);
   protected readonly newFile = signal<File | null>(null);
@@ -241,21 +224,16 @@ export class AchievementsPanel implements OnInit {
     return this.ach.missions().get(a.id) ?? null;
   }
 
-  protected open(a: Achievement): void {
+  protected open(a: Achievement, from: Element): void {
     this.sel.set(a);
     this.awardTo = '';
     this.editName = a.name;
     this.editMission = this.mission(a) ?? '';
-    const d = this.dlg()?.nativeElement;
-    if (d && !d.open) d.showModal();
+    void this.zoom().show(from);
   }
 
   protected close(): void {
-    this.dlg()?.nativeElement.close();
-  }
-
-  protected backdrop(e: MouseEvent): void {
-    if (e.target === this.dlg()?.nativeElement) this.close();
+    void this.zoom().hide();
   }
 
   private async run(fn: () => Promise<void>, ok: string): Promise<void> {

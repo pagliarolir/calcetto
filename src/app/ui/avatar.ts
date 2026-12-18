@@ -20,7 +20,7 @@ import { Session } from '../core/session';
   },
   template: `
     @if (url(); as u) {
-      <img [src]="u" alt="" loading="lazy" decoding="async" (load)="loaded.set(u)" (error)="broken.set(u)" />
+      <img [src]="u" alt="" draggable="false" loading="lazy" decoding="async" (load)="loaded.set(u)" (error)="broken.set(u)" />
     } @else {
       {{ session.initials(userId()) }}
     }

@@ -18,7 +18,7 @@ import { age, fmtDate, fmtWhen } from '../core/format';
 import { FIELD_ROLE_LABEL, MatchFact, ROLE_LABEL, StatsRow } from '../core/models';
 import { Session } from '../core/session';
 import { teamNames } from '../core/kits';
-import { Avatar } from '../ui/avatar';
+import { AvatarZoom } from '../ui/avatar-zoom';
 import { Icon } from '../ui/icon';
 import { StickerStrip } from '../ui/sticker-strip';
 import { Confirm } from '../core/confirm';
@@ -36,7 +36,7 @@ interface PlayerSeen {
 
 @Component({
   selector: 'app-player',
-  imports: [Back, Sheet, RouterLink, Avatar, FormsModule, StickerStrip, Icon, Skeleton, PlayerCard, RatingsEditor, ProfileAdmin, Empty, Compare],
+  imports: [Back, Sheet, RouterLink, AvatarZoom, FormsModule, StickerStrip, Icon, Skeleton, PlayerCard, RatingsEditor, ProfileAdmin, Empty, Compare],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (member(); as m) {
@@ -45,7 +45,7 @@ interface PlayerSeen {
         <header class="page-head phead stack">
           <div class="detail-bar"><app-back fallback="/classifica" /></div>
           <div class="id">
-            <app-avatar [userId]="m.id" [size]="88" />
+            <app-avatar-zoom [userId]="m.id" [size]="88" />
             <h1>{{ session.fullName(m.id) }}</h1>
             @if (m.guest) { <span class="tag">senza account</span> }
           </div>

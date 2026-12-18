@@ -9,7 +9,7 @@ import { TopActions } from '../ui/top-actions';
 import { Icon } from '../ui/icon';
 import { toSquareJpeg } from '../core/image';
 import { fmtWhen } from '../core/format';
-import { Avatar } from '../ui/avatar';
+import { AvatarZoom } from '../ui/avatar-zoom';
 import { Api } from '../core/api';
 import { FIELD_ROLE_LABEL, FieldRole, ROLE_LABEL, VisibilityKey, NotifyCategory } from '../core/models';
 import { Push } from '../core/push';
@@ -34,7 +34,7 @@ type ProfileTab = 'dati' | 'stats' | 'foto' | 'notifiche' | 'aspetto' | 'sicurez
 
 @Component({
   selector: 'app-profile',
-  imports: [TopActions, SwipeTabs, Sheet, FormsModule, RouterLink, Avatar, Icon, PlayerPage, InfoTip],
+  imports: [TopActions, SwipeTabs, Sheet, FormsModule, RouterLink, AvatarZoom, Icon, PlayerPage, InfoTip],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="page-head">
@@ -43,7 +43,7 @@ type ProfileTab = 'dati' | 'stats' | 'foto' | 'notifiche' | 'aspetto' | 'sicurez
       <div class="me-box">
         <div class="me-id">
           <div class="me-av" [class.pun]="!!session.punishment()">
-            @if (session.uid(); as uid) { <app-avatar [userId]="uid" [size]="88" /> }
+            @if (session.uid(); as uid) { <app-avatar-zoom [userId]="uid" [size]="88" /> }
             @if (session.punishment()) {
               <app-info-tip class="pun-badge" [card]="true" label="Sei in punizione" [lines]="punLines()" />
             }
@@ -387,14 +387,14 @@ type ProfileTab = 'dati' | 'stats' | 'foto' | 'notifiche' | 'aspetto' | 'sicurez
     /* neumorphism: il riquadro esce dal fondo come gli altri */
     :host-context([data-theme='rilievo']) .me-box { box-shadow: var(--neu-out); }
     :host-context([data-theme='rientranza']) .me-box { box-shadow: var(--neu-in); }
-    .me-av app-avatar { border-radius: 50%; box-shadow: 0 2px 6px rgb(20 32 25 / 18%); }
+    .me-av ::ng-deep app-avatar:not(.big) { border-radius: 50%; box-shadow: 0 2px 6px rgb(20 32 25 / 18%); }
     .me-id { flex: none; width: 104px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
     .me-av { position: relative; flex: none; display: grid; }
     .me-name { margin: 0; max-width: 100%; overflow: hidden; text-align: center; overflow-wrap: anywhere; text-wrap: balance;
                display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
                font: 500 var(--step--1)/1.25 var(--font-body); color: var(--ink); }
     /* in punizione: foto spenta, filo rosso e cartellino che spiega fino a quando */
-    .me-av.pun app-avatar { filter: grayscale(1); opacity: 0.75; }
+    .me-av.pun ::ng-deep app-avatar.avatar:not(.big) { filter: grayscale(1); opacity: 0.75; }
     .me-av.pun::before { content: ''; position: absolute; inset: -2px; border-radius: 50%; box-shadow: 0 0 0 2px var(--danger); pointer-events: none; }
     .pun-badge { position: absolute; right: -6px; bottom: -2px; }
     .me-right { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
